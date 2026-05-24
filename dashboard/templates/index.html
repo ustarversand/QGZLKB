@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>清关资料看板</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0f1419;
+  --bg2: #1a1f2e;
+  --bg3: #242a3e;
+  --border: #2a3042;
+  --text: #e1e8ef;
+  --text2: #8b95a5;
+  --accent: #3b82f6;
+  --success: #22c55e;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --purple: #8b5cf6;
+  --orange: #f97316;
+  --radius: 10px;
+  --shadow: 0 2px 8px rgba(0,0,0,.3);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  padding: 20px;
+}
+.container { max-width: 1400px; margin: 0 auto; }
+
+/* 头部 */
+.header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 24px; flex-wrap: wrap; gap: 12px;
+}
+.header h1 {
+  font-size: 22px; font-weight: 700;
+  background: linear-gradient(135deg, var(--accent), var(--purple));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.header-controls { display: flex; gap: 10px; align-items: center; }
+
+/* 选择器 */
+select {
+  padding: 8px 14px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--bg2); color: var(--text);
+  font-size: 13px; outline: none; cursor: pointer;
+}
+select:hover { border-color: var(--accent); }
+
+/* 统计卡片 */
+.stats-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px; margin-bottom: 24px;
+}
+.stat-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px;
+  transition: transform .15s, box-shadow .15s;
+}
+.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.stat-card .label { font-size: 11px; color: var(--text2); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .5px; }
+.stat-card .value { font-size: 26px; font-weight: 700; }
+.stat-card .sub { font-size: 11px; margin-top: 4px; }
+.stat-card .sub.positive { color: var(--success); }
+.stat-card .sub.negative { color: var(--danger); }
+.stat-card .sub.warning { color: var(--warn); }
+
+/* 图表行 */
+.charts-row {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 16px; margin-bottom: 24px;
+}
+@media (max-width: 900px) { .charts-row { grid-template-columns: 1fr; } }
+.chart-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px;
+}
+.chart-card h3 { font-size: 14px; margin-bottom: 12px; color: var(--text2); }
+.chart-card canvas { max-height: 280px; }
+
+/* 标签页 */
+.tabs {
+  display: flex; gap: 4px; margin-bottom: 16px;
+  background: var(--bg2); border-radius: 8px; padding: 4px;
+  width: fit-content;
+}
+.tab-btn {
+  padding: 8px 18px; border: none; background: transparent;
+  color: var(--text2); border-radius: 6px; cursor: pointer;
+  font-size: 13px; transition: all .15s;
+}
+.tab-btn.active { background: var(--accent); color: #fff; }
+.tab-btn:hover:not(.active) { background: var(--bg3); }
+
+/* 表格 */
+.table-wrapper { overflow-x: auto; }
+table {
+  width: 100%; border-collapse: collapse;
+  background: var(--bg2); border-radius: var(--radius); overflow: hidden;
+}
+th, td { padding: 10px 14px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--border); }
+th { background: var(--bg3); color: var(--text2); font-weight: 600; white-space: nowrap; }
+tr:hover td { background: rgba(59,130,246,.04); }
+tr.selected td { background: rgba(59,130,246,.12); }
+.mono { font-family: 'SF Mono', 'Cascadia Code', monospace; font-size: 12px; }
+
+/* Badge */
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 4px;
+  font-size: 11px; font-weight: 600;
+}
+.badge.status-pending { background: rgba(245,158,11,.15); color: var(--warn); }
+.badge.status-shipping { background: rgba(59,130,246,.15); color: var(--accent); }
+.badge.status-done { background: rgba(34,197,94,.15); color: var(--success); }
+.badge.status-cancel { background: rgba(239,68,68,.15); color: var(--danger); }
+.badge.cer-yes { background: rgba(34,197,94,.15); color: var(--success); }
+.badge.cer-no { background: rgba(239,68,68,.15); color: var(--danger); }
+.badge.id-yes { background: rgba(34,197,94,.15); color: var(--success); }
+.badge.id-no { background: rgba(239,68,68,.15); color: var(--danger); }
+
+/* 详情面板 */
+.detail-panel {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px; margin-bottom: 16px;
+}
+.detail-panel h3 { font-size: 14px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.detail-item .d-label { font-size: 11px; color: var(--text2); }
+.detail-item .d-value { font-size: 14px; font-weight: 500; margin-top: 2px; }
+
+/* Loading */
+.loading { text-align: center; padding: 60px; color: var(--text2); }
+.loading .spinner { display: inline-block; width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; margin-bottom: 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* 同步信息 */
+.sync-info {
+  font-size: 12px; color: var(--text2);
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 14px; margin-bottom: 16px;
+  display: flex; align-items: center; gap: 8px;
+}
+
+/* ─── 登录弹窗 ─────────────────────────────────────── */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.6);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000; backdrop-filter: blur(4px);
+}
+.modal-box {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 14px; padding: 32px; width: 380px; max-width: 90vw;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5);
+}
+.modal-box h2 { font-size: 20px; margin-bottom: 8px; }
+.modal-box p { font-size: 13px; color: var(--text2); margin-bottom: 20px; }
+.modal-box input {
+  width: 100%; padding: 12px 16px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--bg3); color: var(--text);
+  font-size: 15px; outline: none; margin-bottom: 12px;
+}
+.modal-box input:focus { border-color: var(--accent); }
+.modal-error { color: var(--danger); font-size: 12px; margin-bottom: 8px; }
+.modal-box .btn-primary {
+  width: 100%; padding: 12px; border: none; border-radius: 8px;
+  background: var(--accent); color: #fff; font-size: 15px; cursor: pointer;
+}
+
+/* ─── 详情弹窗 ─────────────────────────────────────── */
+.detail-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.5);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 999; backdrop-filter: blur(2px);
+}
+.detail-box {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 14px; padding: 24px; width: 640px; max-width: 92vw;
+  max-height: 80vh; overflow-y: auto;
+  box-shadow: 0 20px 60px rgba(0,0,0,.5);
+}
+.detail-box h3 { font-size: 16px; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.detail-grid-2 {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+}
+.detail-box .field { }
+.detail-box .field .label { font-size: 11px; color: var(--text2); margin-bottom: 2px; text-transform: uppercase; letter-spacing: .5px; }
+.detail-box .field .value { font-size: 14px; font-weight: 500; word-break: break-all; }
+.detail-box .field .value.mono { font-family: 'SF Mono', 'Cascadia Code', monospace; font-size: 12px; }
+
+/* ─── 手机端适配 ─────────────────────────────────────── */
+@media (max-width: 768px) {
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .table-wrapper { font-size: 12px; }
+  .hide-mobile { display: none; }
+  .header h1 { font-size: 18px; }
+  select { padding: 6px 10px; font-size: 12px; }
+}
+@media (max-width: 480px) {
+  .header-controls select { max-width: 120px; }
+  .charts-row { grid-template-columns: 1fr; }
+  .detail-grid-2 { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 登录弹窗 -->
+  <div class="modal-overlay" v-if="showLogin" @click.self="false">
+    <div class="modal-box">
+      <h2>🔒 清关资料看板</h2>
+      <p>请输入密码以继续</p>
+      <input v-model="loginPassword" type="password" placeholder="密码"
+             @keyup.enter="doLogin()" autofocus>
+      <div class="modal-error" v-if="loginError">{{ loginError }}</div>
+      <button class="btn-primary" @click="doLogin()" :disabled="loginLoading">
+        <span v-if="loginLoading">⏳ 验证中...</span>
+        <span v-else>🔓 登录</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- 头部 -->
+    <div class="header">
+      <h1>📋 清关资料看板</h1>
+      <div class="header-controls">
+        <select v-model="currentMonth" @change="currentPage=0;refresh()">
+          <option value="all">📊 全部月份</option>
+          <option v-for="m in monthList" :key="m" :value="m">{{ m }}</option>
+        </select>
+        <select v-model="currentSender" @change="currentPage=0;refresh()">
+          <option value="">👤 全部寄件人</option>
+          <option v-for="s in senderList" :key="s" :value="s">{{ s }}</option>
+        </select>
+        <select v-model="missingDays" @change="refresh()" title="缺资料活跃天数">
+          <option value="30">📅 近30天</option>
+          <option value="60">📅 近60天</option>
+          <option value="90">📅 近90天</option>
+          <option value="180">📅 近180天</option>
+          <option value="365">📅 近1年</option>
+        </select>
+        <button class="tab-btn" @click="refresh()" style="padding:8px 14px">🔄 刷新</button>
+      </div>
+    </div>
+
+    <!-- 同步状态 -->
+    <div class="sync-info" v-if="syncInfo">
+      🕐 最近同步: {{ syncInfo.run_at?.slice(0,19) }} ·
+      范围 {{ syncInfo.start_time }} ~ {{ syncInfo.end_time }} ·
+      {{ syncInfo.total_count }} 单 · {{ syncInfo.inserted }} 新增
+    </div>
+    <div class="sync-info" v-else-if="loading">
+      ⏳ 首次数据同步中，请稍候...
+    </div>
+
+    <!-- 统计卡片 -->
+    <div class="stats-grid" v-if="stats">
+      <div class="stat-card">
+        <div class="label">📦 总订单</div>
+        <div class="value" style="color:var(--accent)">{{ stats.total.toLocaleString() }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">📇 唯一身份证</div>
+        <div class="value" style="color:var(--purple)">{{ (stats.verified_count + stats.unverified_count).toLocaleString() }}</div>
+        <div class="sub" :class="verifiedRateClass">认证率 {{ stats.verification_rate }}%</div>
+      </div>
+      <div class="stat-card" @click="tab='verified';loadVerifiedOrders(true)" style="cursor:pointer">
+        <div class="label">✅ 已认证身份证</div>
+        <div class="value" style="color:var(--success)">{{ stats.verified_count?.toLocaleString() || 0 }}</div>
+        <div class="sub positive">点击查看</div>
+      </div>
+      <div class="stat-card" @click="tab='verified';loadVerifiedOrders(false)" style="cursor:pointer">
+        <div class="label">❌ 未认证身份证</div>
+        <div class="value" style="color:var(--danger)">{{ stats.truly_missing_count ?? stats.unverified_count }}</div>
+        <div class="sub negative" style="font-size:11px">(近60天活跃: {{ stats.truly_missing_count ?? 0 }}人 / 全部: {{ stats.unverified_count ?? 0 }}人)</div>
+        <div class="sub negative">点击查看</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">📎 已上传清关文件</div>
+        <div class="value" style="color:var(--success)">{{ stats.has_cer_upload.toLocaleString() }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="label">🗺️ 快递类型</div>
+        <div class="value" style="color:var(--purple)">{{ Object.keys(stats.domestic_type_distribution || {}).length }}</div>
+        <div class="sub">种快递</div>
+      </div>
+    </div>
+
+    <!-- 图表 -->
+    <div class="charts-row" v-if="stats">
+      <div class="chart-card">
+        <h3>📊 月度订单趋势</h3>
+        <canvas ref="monthChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <h3>📊 状态分布</h3>
+        <canvas ref="stateChart"></canvas>
+      </div>
+    </div>
+
+    <!-- 清关资料概览 -->
+    <div class="detail-panel" v-if="clearance">
+      <h3>📋 清关资料概览</h3>
+      <div class="detail-grid">
+        <div class="detail-item">
+          <div class="d-label">总订单</div>
+          <div class="d-value">{{ clearance.total.toLocaleString() }}</div>
+        </div>
+        <div class="detail-item">
+          <div class="d-label">清关文件上传率</div>
+          <div class="d-value" :style="{color: clearance.cer_rate > 50 ? 'var(--success)' : 'var(--warn)'}">{{ clearance.cer_rate }}%</div>
+        </div>
+        <div class="detail-item">
+          <div class="d-label">身份证覆盖率</div>
+          <div class="d-value" :style="{color: clearance.id_rate > 80 ? 'var(--success)' : 'var(--danger)'}">{{ clearance.id_rate }}%</div>
+        </div>
+        <div class="detail-item">
+          <div class="d-label">需补资料</div>
+          <div class="d-value" style="color:var(--danger)">{{ (clearance.total - clearance.has_cer_upload).toLocaleString() }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 标签页 -->
+    <div class="tabs">
+      <button class="tab-btn" :class="{active: tab==='orders'}" @click="tab='orders';loadOrders()">📋 订单列表</button>
+      <button class="tab-btn" :class="{active: tab==='verified'}" @click="tab='verified';loadVerifiedOrders(showVerified)">🆔 身份证认证</button>
+      <button class="tab-btn" :class="{active: tab==='batch'}" @click="tab='batch'">📦 批次查询</button>
+      <button class="tab-btn" :class="{active: tab==='senders'}" @click="tab='senders';loadSenders()">👤 寄件人分析</button>
+    </div>
+
+    <!-- Tab: 订单列表 -->
+    <div v-if="tab === 'orders'">
+      <!-- 搜索栏 -->
+      <div style="display:flex;gap:10px;margin-bottom:12px;align-items:center;flex-wrap:wrap">
+        <input v-model="searchQuery" @keyup.enter="searchOrders()"
+               placeholder="🔍 搜索姓名/身份证号/单号..."
+               style="flex:1;max-width:350px;padding:8px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);font-size:13px;outline:none">
+        <button class="tab-btn" style="padding:8px 16px;background:var(--accent);color:#fff" @click="searchOrders()">🔍 搜索</button>
+        <button class="tab-btn" @click="downloadOrdersCsv()" style="padding:8px 14px;background:var(--purple);color:#fff">📥 导出CSV</button>
+        <span v-if="totalOrders > 0" style="font-size:12px;color:var(--text2)">共 {{ totalOrders }} 条</span>
+        <span v-if="searchQuery && totalOrders > 0" style="font-size:12px;color:var(--warn)">搜索: "{{ searchQuery }}"</span>
+        <button v-if="searchQuery" class="tab-btn" @click="searchQuery='';searchOrders()" style="padding:4px 10px;font-size:12px">✕ 清除</button>
+      </div>
+
+      <div v-if="orders.length > 0">
+        <!-- 批量操作栏 -->
+        <div v-if="selectedIds.size > 0" style="display:flex;gap:10px;margin-bottom:10px;padding:10px 14px;background:var(--bg3);border:1px solid var(--accent);border-radius:8px;align-items:center">
+          <span style="font-size:13px;color:var(--accent);font-weight:600">☑️ 已选 {{ selectedIds.size }} 条</span>
+          <button class="tab-btn" @click="downloadSelectedCsv()" style="padding:6px 14px;background:var(--purple);color:#fff;font-size:12px">📥 导出选中CSV</button>
+          <button class="tab-btn" @click="selectedIds.clear()" style="padding:6px 14px;font-size:12px">✕ 清除</button>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:36px"><input type="checkbox" :checked="allSelected" @change="toggleSelectAll()"></th>
+                <th>订单号</th>
+                <th>创建时间</th>
+                <th>收件人</th>
+                <th>线路</th>
+                <th>状态</th>
+                <th class="hide-mobile">国内单号</th>
+                <th>身份证</th>
+                <th class="hide-mobile">清关文件</th>
+                <th class="hide-mobile">寄件人</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="o in orders" :key="o.sn" @click="openDetail(o)" style="cursor:pointer"
+                  :class="{selected: selectedIds.has(o.sn)}">
+                <td @click.stop><input type="checkbox" :checked="selectedIds.has(o.sn)" @change="toggleSelect(o.sn)"></td>
+                <td style="font-size:12px">{{ o.creation_time?.slice(0,10) }}</td>
+                <td>{{ o.consignee_name }}</td>
+                <td style="font-size:12px">{{ o.line_name?.slice(0,12) }}</td>
+                <td><span class="badge" :class="stateBadge(o.state)">{{ o.state_name }}</span></td>
+                <td class="mono hide-mobile">{{ o.domestic_no?.slice(0,16) }}</td>
+                <td><span class="badge" :class="o.consignee_id_number ? 'id-yes' : 'id-no'">{{ o.consignee_id_number ? '✔' : '✘' }}</span></td>
+                <td class="hide-mobile"><span class="badge" :class="o.cer_upload_status ? 'cer-yes' : 'cer-no'">{{ o.cer_upload_status ? '已上传' : '缺' }}</span></td>
+                <td class="hide-mobile" style="font-size:12px">{{ o.sender_name }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <!-- 分页 -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:8px 0">
+          <span style="font-size:12px;color:var(--text2)">第 {{ currentPage + 1 }} / {{ totalPages }} 页</span>
+          <div style="display:flex;gap:6px">
+            <button class="tab-btn" :disabled="currentPage === 0" @click="prevPage()" style="padding:6px 14px">‹ 上一页</button>
+            <button class="tab-btn" :disabled="(currentPage + 1) * pageSize >= totalOrders" @click="nextPage()" style="padding:6px 14px">下一页 ›</button>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="!loading" style="color:var(--text2);text-align:center;padding:40px">
+        <div style="font-size:32px;margin-bottom:12px">{{ searchQuery ? '🔍' : '📦' }}</div>
+        {{ searchQuery ? `未找到包含 "${searchQuery}" 的订单` : '暂无订单数据' }}
+        <div style="font-size:12px;margin-top:6px;color:var(--text2)">
+          {{ searchQuery ? '试试其他关键词，或清除搜索条件' : '请先同步数据' }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: 身份证认证 -->
+    <div v-if="tab === 'verified'">
+      <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center">
+        <button class="tab-btn" :class="{active: showVerified}" @click="showVerified=true;loadVerifiedOrders(true)" style="padding:6px 14px">✅ 已认证</button>
+        <button class="tab-btn" :class="{active: !showVerified}" @click="showVerified=false;loadVerifiedOrders(false)" style="padding:6px 14px">❌ 未认证</button>
+        <span style="font-size:12px;color:var(--text2);margin-left:8px">
+          共 {{ verifiedOrdersTotal }} {{ showVerified ? '条' : '人' }}
+        </span>
+        <button v-if="!showVerified" class="tab-btn" @click="downloadMissingCsv()" style="padding:6px 14px;background:var(--purple);color:#fff;margin-left:8px">📥 导出CSV</button>
+      </div>
+      <div class="table-wrapper" v-if="verifiedOrders.length > 0">
+        <table>
+          <thead>
+            <tr>
+              <th>订单号</th><th>收件人</th><th>身份证号</th><th>国内单号</th>
+              <th>线路</th><th>状态</th><th>寄件人</th><th>身份证</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="o in verifiedOrders" :key="o.sn">
+              <td class="mono">{{ o.sn.slice(-10) }}</td>
+              <td>{{ o.consignee_name }}</td>
+              <td class="mono" style="font-size:11px">{{ o.consignee_id_number }}</td>
+              <td class="mono">{{ o.domestic_no?.slice(0,16) }}</td>
+              <td style="font-size:12px">{{ o.line_name?.slice(0,12) }}</td>
+              <td><span class="badge" :class="stateBadge(o.state)">{{ o.state_name }}</span></td>
+              <td style="font-size:12px">{{ o.sender_name }}</td>
+              <td>
+                <span v-if="o.id_verified" class="badge cer-yes">✅ 已认证</span>
+                <span v-else class="badge cer-no">❌ 未认证</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else-if="!loading" style="color:var(--text2);text-align:center;padding:40px">
+        {{ showVerified ? '暂无已认证记录' : '✅ 全部已认证，无需补资料' }}
+      </div>
+    </div>
+
+    <!-- Tab: 批次查询 -->
+    <div v-if="tab === 'batch'">
+      <!-- 搜索框 -->
+      <div style="display:flex;gap:10px;margin-bottom:16px;align-items:center">
+        <input v-model="batchQuery" @keyup.enter="searchBatch()"
+               placeholder="输入批次号，如 D516"
+               style="flex:1;max-width:300px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:var(--bg2);color:var(--text);font-size:14px;outline:none">
+        <button class="tab-btn" style="padding:10px 20px;background:var(--accent);color:#fff" @click="searchBatch()">🔍 查询</button>
+        <span style="font-size:12px;color:var(--text2)">按 Enter 也可搜索</span>
+      </div>
+
+      <!-- 最近批次快捷入口 -->
+      <div v-if="!batchResult" style="margin-bottom:12px">
+        <div style="font-size:12px;color:var(--text2);margin-bottom:6px">最近批次快捷入口：</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          <span v-for="b in recentBatches" :key="b.batch_no"
+                @click="batchQuery=b.batch_no;searchBatch()"
+                style="cursor:pointer;padding:4px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--accent)">
+            {{ b.batch_no }} <span style="color:var(--text2)">({{ b.total }})</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- 加载中 -->
+      <div v-if="batchLoading" class="loading" style="padding:20px">
+        <div class="spinner"></div>
+      </div>
+
+      <!-- 批次结果 -->
+      <div v-if="batchResult && !batchLoading">
+        <!-- 批次概览 -->
+        <div class="stats-grid" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">
+          <div class="stat-card">
+            <div class="label">📦 批次</div>
+            <div class="value" style="color:var(--accent);font-size:20px">{{ batchResult.batch_no }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">总订单</div>
+            <div class="value" style="font-size:20px">{{ batchResult.total_orders }}</div>
+          </div>
+          <div class="stat-card" style="border-color:var(--success)">
+            <div class="label">✅ 已认证身份证</div>
+            <div class="value" style="color:var(--success);font-size:20px">{{ batchResult.verified_count }}</div>
+            <div class="sub positive">{{ batchResult.verification_rate }}%</div>
+          </div>
+          <div class="stat-card" style="border-color:var(--danger)" v-if="batchResult.unverified_count > 0">
+            <div class="label">❌ 未认证</div>
+            <div class="value" style="color:var(--danger);font-size:20px">{{ batchResult.unverified_count }}</div>
+            <div class="sub negative">{{ (100 - batchResult.verification_rate).toFixed(1) }}%</div>
+          </div>
+        </div>
+
+        <!-- 清关资料导出 -->
+        <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap;align-items:center" v-if="batchResult">
+          <button class="tab-btn" @click="refreshBatchCert()"
+                  :disabled="batchRefreshing"
+                  style="padding:8px 16px;background:#10b981;color:#fff;font-size:13px">
+            <span v-if="batchRefreshing">⏳ 刷新中...</span>
+            <span v-else>🔄 刷新认证</span>
+          </button>
+          <span style="font-size:11px;color:var(--text2)" v-if="batchResult.unverified_count > 0">
+            {{ batchResult.unverified_count }}人待查
+          </span>
+          <button class="tab-btn" @click="downloadExport('jiangmen')"
+                  :disabled="exportingJiangmen"
+                  style="padding:8px 16px;background:var(--accent);color:#fff;font-size:13px">
+            <span v-if="exportingJiangmen">⏳ 生成中...</span>
+            <span v-else>📥 江门格式（身份证号.jpeg）</span>
+          </button>
+          <button class="tab-btn" @click="downloadExport('quanzhou')"
+                  :disabled="exportingQuanzhou"
+                  style="padding:8px 16px;background:#6b5bff;color:#fff;font-size:13px">
+            <span v-if="exportingQuanzhou">⏳ 生成中...</span>
+            <span v-else>📥 泉州格式（快递单号.s.jpeg）</span>
+          </button>
+          <button class="tab-btn" @click="downloadBatchCsv()"
+                  style="padding:8px 16px;background:var(--purple);color:#fff;font-size:13px">
+            📊 导出CSV
+          </button>
+          <span style="font-size:11px;color:var(--text2);align-self:center">
+            (已认证 {{ batchResult.verified_count }} 单)
+          </span>
+        </div>
+
+        <!-- 导出进度条 -->
+        <div v-if="exportProgress" style="margin:8px 0 16px;padding:12px 16px;background:var(--bg3);border:1px solid var(--border);border-radius:10px">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:6px">
+            <span>{{ exportFormat }}格式导出</span>
+            <span v-if="exportProgress.total > 0">{{ exportProgress.current }}/{{ exportProgress.total }}</span>
+            <span v-else>...</span>
+          </div>
+          <div style="height:6px;background:var(--bg2);border-radius:3px;overflow:hidden">
+            <div :style="{
+              width: exportProgress.total > 0 ? (exportProgress.current / exportProgress.total * 100) + '%' : '5%',
+              height: '100%',
+              background: 'linear-gradient(90deg, var(--accent), #6b5bff)',
+              borderRadius: '3px',
+              transition: 'width 0.3s ease',
+            }"></div>
+          </div>
+          <div style="font-size:11px;color:var(--text2);margin-top:4px">{{ exportProgress.msg }}</div>
+        </div>
+
+        <!-- 按寄件人分组 -->
+        <div class="detail-panel" v-if="batchResult.sender_stats">
+          <h3>👤 按寄件人统计</h3>
+          <div class="table-wrapper">
+            <table>
+              <thead><tr><th>寄件人</th><th>总单</th><th>已认证</th><th>缺资料</th><th>认证率</th></tr></thead>
+              <tbody>
+                <tr v-for="(s, name) in batchResult.sender_stats" :key="name">
+                  <td><b>{{ name }}</b></td>
+                  <td>{{ s.total }}</td>
+                  <td>{{ s.verified }}</td>
+                  <td :style="{color: s.unverified > 0 ? 'var(--danger)' : 'var(--success)'}">{{ s.unverified }}</td>
+                  <td><span class="badge" :class="s.rate >= 80 ? 'id-yes' : 'id-no'">{{ s.rate }}%</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 订单明细 -->
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <h3 style="font-size:14px">📋 订单明细</h3>
+          <div style="display:flex;gap:4px">
+            <button class="tab-btn" :class="{active: batchFilter==='all'}" @click="batchFilter='all'" style="padding:4px 10px;font-size:12px">全部</button>
+            <button class="tab-btn" :class="{active: batchFilter==='unverified'}" @click="batchFilter='unverified'" style="padding:4px 10px;font-size:12px">❌ 未认证</button>
+          </div>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr><th>订单号</th><th>收件人</th><th>身份证号</th><th>国内单号</th><th>线路</th><th>状态</th><th>寄件人</th><th>认证</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="o in filteredBatchOrders" :key="o.sn"
+                  :style="{background: o.id_verified ? 'transparent' : 'rgba(239,68,68,.05)'}">
+                <td class="mono">{{ o.sn.slice(-10) }}</td>
+                <td>{{ o.consignee_name }}</td>
+                <td class="mono" style="font-size:11px">{{ o.consignee_id_number }}</td>
+                <td class="mono">{{ o.domestic_no?.slice(0,16) }}</td>
+                <td style="font-size:12px">{{ o.line_name?.slice(0,12) }}</td>
+                <td><span class="badge" :class="stateBadge(o.state)">{{ o.state_name }}</span></td>
+                <td style="font-size:12px">{{ o.sender_name }}</td>
+                <td>
+                  <span v-if="o.id_verified" class="badge cer-yes">✅ 已认证</span>
+                  <span v-else class="badge cer-no">❌ 缺</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 批次不存在 -->
+      <div v-if="batchError" style="color:var(--danger);text-align:center;padding:30px">
+        ❌ {{ batchError }}
+      </div>
+    </div>
+
+    <!-- Tab: 寄件人分析 -->
+    <div v-if="tab === 'senders' && senderBreakdown.length > 0">
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>寄件人</th>
+              <th>会员账号</th>
+              <th>订单数</th>
+              <th>已认证</th>
+              <th>缺资料</th>
+              <th>认证率</th>
+              <th>唯一身份证</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in senderBreakdown" :key="s.sender">
+              <td><b>{{ s.sender }}</b></td>
+              <td style="font-size:12px;color:var(--accent)">{{ s.member_accounts }}</td>
+              <td>{{ s.total }}</td>
+              <td>{{ s.verified }}</td>
+              <td :style="{color: s.unverified > 0 ? 'var(--danger)' : 'var(--success)'}">{{ s.unverified }}</td>
+              <td>
+                <span class="badge" :class="s.verification_rate >= 80 ? 'id-yes' : 'id-no'">{{ s.verification_rate }}%</span>
+              </td>
+              <td class="mono" style="font-size:12px">{{ s.unique_ids }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Loading -->
+    <div class="loading" v-if="loading && !stats">
+      <div class="spinner"></div>
+      <div>加载数据中...</div>
+    </div>
+
+    <!-- 订单详情弹窗 -->
+    <div class="detail-overlay" v-if="detailOrder" @click.self="detailOrder=null">
+      <div class="detail-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+          <h3>📋 订单详情</h3>
+          <button @click="detailOrder=null" style="background:none;border:none;color:var(--text2);font-size:20px;cursor:pointer">✕</button>
+        </div>
+        <div class="detail-grid-2">
+          <div class="field"><div class="label">订单号</div><div class="value mono">{{ detailOrder.sn }}</div></div>
+          <div class="field"><div class="label">创建时间</div><div class="value">{{ detailOrder.creation_time }}</div></div>
+          <div class="field"><div class="label">收件人</div><div class="value">{{ detailOrder.consignee_name }}</div></div>
+          <div class="field"><div class="label">身份证号</div><div class="value mono">{{ detailOrder.consignee_id_number || '—' }}</div></div>
+          <div class="field"><div class="label">国际运单号</div><div class="value mono">{{ detailOrder.global_waybill || '—' }}</div></div>
+          <div class="field"><div class="label">国内单号</div><div class="value mono">{{ detailOrder.domestic_no || '—' }}</div></div>
+          <div class="field"><div class="label">国内快递</div><div class="value">{{ detailOrder.domestic_type || '—' }}</div></div>
+          <div class="field"><div class="label">线路</div><div class="value">{{ detailOrder.line_name }}</div></div>
+          <div class="field"><div class="label">状态</div><div class="value"><span class="badge" :class="stateBadge(detailOrder.state)">{{ detailOrder.state_name }}</span></div></div>
+          <div class="field"><div class="label">寄件人</div><div class="value">{{ detailOrder.sender_name }}</div></div>
+          <div class="field"><div class="label">平台单号</div><div class="value mono">{{ detailOrder.platform_sn || '—' }}</div></div>
+          <div class="field"><div class="label">批次号</div><div class="value">{{ detailOrder.batch_no || '—' }}</div></div>
+          <div class="field"><div class="label">重量</div><div class="value">{{ detailOrder.weight ? (detailOrder.weight/1000).toFixed(2) + ' kg' : '—' }}</div></div>
+          <div class="field"><div class="label">清关文件</div><div class="value">
+            <span class="badge" :class="detailOrder.cer_upload_status ? 'cer-yes' : 'cer-no'">{{ detailOrder.cer_upload_status ? '已上传' : '缺' }}</span>
+          </div></div>
+        </div>
+        <!-- 身份证图片预览 -->
+        <div v-if="detailOrder.consignee_id_number" style="margin-top:16px;border-top:1px solid var(--border);padding-top:12px">
+          <div style="font-size:12px;color:var(--text2);margin-bottom:8px">🪪 身份证合并图</div>
+          <img :src="`http://image.ccs.ustarvs.com/storage/app/public/uploads/merge/${detailOrder.consignee_id_number}.hc.jpeg?1779535799`"
+               @error="(e) => e.target.style.display='none'"
+               style="max-width:100%;max-height:300px;border-radius:8px;border:1px solid var(--border);cursor:pointer"
+               @click="window.open($event.target.src, '_blank')"
+               loading="lazy">
+        </div>
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:12px;display:flex;justify-content:flex-end">
+          <button @click="detailOrder=null" class="tab-btn" style="padding:8px 20px">关闭</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const { createApp, ref, computed, onMounted, nextTick, watch } = Vue;
+
+const apiBase = '';
+
+// ─── 登录状态 ──────────────────────────────────────────────
+let authToken = sessionStorage.getItem('cc_token') || '';
+
+async function apiGet(url) {
+  const headers = {};
+  if (authToken && authToken !== 'no-auth') {
+    headers['Authorization'] = `Bearer ${authToken}`;
+  }
+  try {
+    const r = await fetch(`${apiBase}${url}`, { headers });
+    if (r.status === 401) {
+      // 未授权，弹出登录框
+      const app = document.querySelector('#app')?.__vue_app__;
+      if (app) {
+        const vm = app._instance?.setupState;
+        if (vm) vm.showLogin = true;
+      }
+      return null;
+    }
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return await r.json();
+  } catch(e) {
+    console.error('API错误:', url, e);
+    return null;
+  }
+}
+
+async function apiPost(url, data) {
+  const headers = {'Content-Type': 'application/json'};
+  if (authToken && authToken !== 'no-auth') {
+    headers['Authorization'] = `Bearer ${authToken}`;
+  }
+  try {
+    const r = await fetch(`${apiBase}${url}`, {
+      method: 'POST', headers, body: JSON.stringify(data),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      return { error: err.detail || `HTTP ${r.status}` };
+    }
+    return await r.json();
+  } catch(e) {
+    return { error: e.message };
+  }
+}
+
+createApp({
+  setup() {
+    const stats = ref(null);
+    const clearance = ref(null);
+    const orders = ref([]);
+    const verifiedOrders = ref([]);
+    const verifiedOrdersTotal = ref(0);
+    const showVerified = ref(true);
+    // 搜索+分页
+    const searchQuery = ref('');
+    const currentPage = ref(0);
+    const pageSize = 50;
+    const totalOrders = ref(0);
+    const totalPages = computed(() => Math.max(1, Math.ceil(totalOrders.value / pageSize)));
+    const batchQuery = ref('');
+    const batchResult = ref(null);
+    const batchLoading = ref(false);
+    const batchError = ref('');
+    const batchFilter = ref('all');
+    const recentBatches = ref([]);
+    const missingOrders = ref([]);
+    const batchRefreshing = ref(false);
+    const exportingJiangmen = ref(false);
+    const exportingQuanzhou = ref(false);
+    const exportProgress = ref(null); // {current, total, msg}
+    const exportFormat = ref('');
+    const missingStats = ref(null);
+    const senderBreakdown = ref([]);
+    const monthList = ref([]);
+    const senderList = ref([]);
+    const syncInfo = ref(null);
+    const loading = ref(true);
+    const currentMonth = ref('all');
+    const currentSender = ref('');
+    // 可调缺资料天数
+    const missingDays = ref(60);
+    // 登录
+    const showLogin = ref(false);
+    const loginPassword = ref('');
+    const loginError = ref('');
+    const loginLoading = ref(false);
+    // 订单详情
+    const detailOrder = ref(null);
+    // 批量操作
+    const selectedIds = ref(new Set());
+    const allSelected = computed(() => selectedIds.value.size > 0 && selectedIds.value.size === orders.value.length);
+    const tab = ref('orders');
+    const monthChart = ref(null);
+    const stateChart = ref(null);
+    let monthChartInst = null;
+    let stateChartInst = null;
+
+    const idRate = computed(() => {
+      if (!stats.value) return 0;
+      return stats.value.total ? (stats.value.has_id_number / stats.value.total * 100).toFixed(1) : 0;
+    });
+
+    const verifiedRateClass = computed(() => {
+      const r = stats.value?.verification_rate || 0;
+      if (r >= 80) return 'sub positive';
+      if (r >= 50) return 'sub warning';
+      return 'sub negative';
+    });
+
+    // 批次过滤
+    const filteredBatchOrders = computed(() => {
+      if (!batchResult.value?.orders) return [];
+      if (batchFilter.value === 'unverified') {
+        return batchResult.value.orders.filter(o => !o.id_verified);
+      }
+      return batchResult.value.orders;
+    });
+
+    const cerRate = computed(() => {
+      if (!stats.value) return 0;
+      return stats.value.total ? (stats.value.has_cer_upload / stats.value.total * 100).toFixed(1) : 0;
+    });
+
+    function stateBadge(state) {
+      if (state === 5) return 'status-done';
+      if (state === 3 || state === 4) return 'status-shipping';
+      if (state === 2) return 'status-pending';
+      if (state === -6 || state === 0) return 'status-cancel';
+      return '';
+    }
+
+    async function refresh() {
+      loading.value = true;
+      const m = currentMonth.value === 'all' ? '' : `&month=${currentMonth.value}`;
+      const s = currentSender.value ? `&sender=${currentSender.value}` : '';
+      const d = `missing_days=${missingDays.value}`;
+
+      const statsUrl = `/api/stats?${d}${m}${s}`;
+      const [sData, sync] = await Promise.all([
+        apiGet(statsUrl),
+        apiGet('/api/sync-status'),
+      ]);
+
+      stats.value = sData;
+      if (sData) {
+        // clearance summary 数据从 stats 中直接提取
+        clearance.value = {
+          total: sData.total,
+          has_cer_upload: sData.has_cer_upload,
+          cer_rate: sData.total > 0 ? (sData.has_cer_upload / sData.total * 100).toFixed(1) : 0,
+          id_rate: sData.total > 0 ? (sData.has_id_number / sData.total * 100).toFixed(1) : 0,
+          verified_count: sData.verified_count,
+          unverified_count: sData.unverified_count,
+          verification_rate: sData.verification_rate,
+        };
+      }
+      monthList.value = sData?.months || [];
+      senderList.value = sData?.senders || [];
+      syncInfo.value = sync;
+      loading.value = false;
+
+      await nextTick();
+      renderCharts();
+
+      if (tab.value === 'orders') await loadOrders();
+      if (tab.value === 'missing') await loadMissing();
+      if (tab.value === 'senders') await loadSenders();
+    }
+
+    async function loadOrders() {
+      const offset = currentPage.value * pageSize;
+      const m = currentMonth.value === 'all' ? '' : `&month=${currentMonth.value}`;
+      const s = currentSender.value ? `&sender=${currentSender.value}` : '';
+      const q = searchQuery.value ? `&search=${encodeURIComponent(searchQuery.value)}` : '';
+      const data = await apiGet(`/api/orders?limit=${pageSize}&offset=${offset}${m}${s}${q}`);
+      if (data) {
+        orders.value = data.items || [];
+        totalOrders.value = data.total || 0;
+      }
+    }
+
+    function searchOrders() {
+      currentPage.value = 0;
+      loadOrders();
+    }
+
+    function prevPage() {
+      if (currentPage.value > 0) {
+        currentPage.value--;
+        loadOrders();
+      }
+    }
+
+    function nextPage() {
+      currentPage.value++;
+      loadOrders();
+    }
+
+    // ─── CSV 导出 ──────────────────────────────────────────
+    function downloadCsv(url) {
+      window.open(url, '_blank');
+    }
+
+    function downloadOrdersCsv() {
+      const m = currentMonth.value === 'all' ? '' : `&month=${currentMonth.value}`;
+      const s = currentSender.value ? `&sender=${currentSender.value}` : '';
+      const q = searchQuery.value ? `&search=${encodeURIComponent(searchQuery.value)}` : '';
+      downloadCsv(`/api/orders/export/csv?limit=5000${m}${s}${q}`);
+    }
+
+    function downloadMissingCsv() {
+      downloadCsv('/api/missing/export/csv?limit=2000');
+    }
+
+    function downloadBatchCsv() {
+      if (!batchResult.value?.batch_no) return;
+      downloadCsv(`/api/batch/${encodeURIComponent(batchResult.value.batch_no)}/export/csv`);
+    }
+
+    // ─── 登录 ──────────────────────────────────────────────
+    async function checkAuth() {
+      const r = await fetch('/api/auth/check');
+      const data = await r.json();
+      if (data.auth_required && !authToken) {
+        showLogin.value = true;
+      }
+    }
+
+    async function doLogin() {
+      if (!loginPassword.value) return;
+      loginLoading.value = true;
+      loginError.value = '';
+      const r = await apiPost('/api/auth/login', { password: loginPassword.value });
+      loginLoading.value = false;
+      if (r.error) {
+        loginError.value = r.error;
+        return;
+      }
+      authToken = r.token;
+      sessionStorage.setItem('cc_token', r.token);
+      showLogin.value = false;
+      refresh();
+    }
+
+    // ─── 订单详情 ──────────────────────────────────────────
+    function openDetail(order) {
+      detailOrder.value = order;
+    }
+
+    // ─── 批量操作 ──────────────────────────────────────────
+    function toggleSelect(sn) {
+      const s = selectedIds.value;
+      if (s.has(sn)) s.delete(sn);
+      else s.add(sn);
+      // Trigger reactivity
+      selectedIds.value = new Set(s);
+    }
+
+    function toggleSelectAll() {
+      const s = selectedIds.value;
+      if (s.size === orders.value.length) {
+        selectedIds.value = new Set();
+      } else {
+        selectedIds.value = new Set(orders.value.map(o => o.sn));
+      }
+    }
+
+    function downloadSelectedCsv() {
+      const ids = [...selectedIds.value];
+      if (!ids.length) return;
+      // POST with selected IDs to export
+      const params = new URLSearchParams();
+      ids.forEach(id => params.append('sn', id));
+      downloadCsv(`/api/orders/export/csv?limit=${ids.length}&sn_filter=${ids.join(',')}`);
+      selectedIds.value = new Set();
+    }
+
+    async function loadVerifiedOrders(verified) {
+      showVerified.value = verified;
+      if (verified) {
+        // 已认证：用旧的 API
+        const m = currentMonth.value === 'all' ? '' : `&month=${currentMonth.value}`;
+        const s = currentSender.value ? `&sender=${currentSender.value}` : '';
+        const data = await apiGet(`/api/idcard/orders?verified=true&limit=200${m}${s}`);
+        if (data) {
+          verifiedOrders.value = data.items || [];
+          verifiedOrdersTotal.value = data.total || 0;
+        }
+      } else {
+        // 未认证：用可调天数的过滤逻辑
+        const data = await apiGet(`/api/missing/recent?days=${missingDays.value}&limit=200`);
+        if (data) {
+          verifiedOrders.value = data.items || [];
+          verifiedOrdersTotal.value = data.total_orders || 0;
+        }
+      }
+    }
+
+    async function searchBatch() {
+      const q = batchQuery.value.trim();
+      if (!q) return;
+      batchLoading.value = true;
+      batchError.value = '';
+      batchResult.value = null;
+      const data = await apiGet(`/api/batch/${encodeURIComponent(q)}`);
+      if (data?.error) {
+        batchError.value = data.error;
+      } else {
+        batchResult.value = data;
+      }
+      batchLoading.value = false;
+    }
+
+    async function loadRecentBatches() {
+      const data = await apiGet('/api/batch/?limit=30');
+      if (data?.batches) recentBatches.value = data.batches;
+    }
+
+    async function downloadExport(format) {
+      if (!batchResult.value?.batch_no) return;
+      const batchNo = batchResult.value.batch_no;
+      const loadingRef = format === 'jiangmen' ? exportingJiangmen : exportingQuanzhou;
+      loadingRef.value = true;
+      exportFormat.value = format === 'jiangmen' ? '江门' : '泉州';
+      const total = batchResult.value.verified_count || 1;
+
+      exportProgress.value = { current: 0, total: total, msg: '⏳ 开始导出...' };
+
+      // 启动进度轮询
+      let pollTimer = setInterval(async () => {
+        const p = await apiGet(`/api/batch/${encodeURIComponent(batchNo)}/export/progress`);
+        if (p) {
+          exportProgress.value = {
+            current: p.current || 0,
+            total: p.total || total,
+            msg: p.msg || '⏳ 下载中...',
+          };
+          if (p.status === 'done' || p.status === 'error') {
+            clearInterval(pollTimer);
+            if (p.status === 'error') {
+              alert(`导出失败: ${p.msg}`);
+              loadingRef.value = false;
+              setTimeout(() => { exportProgress.value = null; }, 2000);
+            }
+          }
+        }
+      }, 500);
+
+      try {
+        const url = `/api/batch/${encodeURIComponent(batchNo)}/export?format=${format}`;
+        const r = await fetch(url);
+
+        if (!r.ok) {
+          clearInterval(pollTimer);
+          const err = await r.json().catch(() => ({}));
+          if (err.error !== `批次 ${batchNo} 正在导出中，请稍候`) {
+            alert(`导出失败: ${err.error || r.statusText}`);
+          }
+          loadingRef.value = false;
+          exportProgress.value = null;
+          return;
+        }
+
+        // 下载 ZIP
+        exportProgress.value = { current: total, total: total, msg: '📦 下载中...' };
+        const blob = await r.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `${batchNo}-${format}.zip`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(a.href);
+
+        clearInterval(pollTimer);
+        exportProgress.value = { current: total, total: total, msg: '✅ 下载完成!' };
+      } catch(e) {
+        clearInterval(pollTimer);
+        alert(`导出失败: ${e.message}`);
+      } finally {
+        loadingRef.value = false;
+        setTimeout(() => { exportProgress.value = null; }, 3000);
+      }
+    }
+
+    async function refreshBatchCert() {
+      if (!batchResult.value?.batch_no || batchRefreshing.value) return;
+      const batchNo = batchResult.value.batch_no;
+      if (!confirm(`🔄 重新查询 ${batchNo} 批次${batchResult.value.unverified_count || ''}人的CCS认证状态？\n这将调用CCS API，每人约2-3秒。`)) return;
+
+      batchRefreshing.value = true;
+      try {
+        const data = await apiGet(`/api/batch/${encodeURIComponent(batchNo)}/refresh`);
+        if (data?.newly_verified > 0) {
+          alert(`✅ ${data.message}`);
+          // 刷新批次详情
+          await searchBatch();
+        } else if (data?.checked > 0) {
+          alert(`ℹ️ ${data.message}`);
+        } else {
+          alert(data?.message || '刷新完成');
+        }
+      } catch(e) {
+        alert(`刷新失败: ${e.message}`);
+      } finally {
+        batchRefreshing.value = false;
+      }
+    }
+
+    async function loadMissing() {
+      const data = await apiGet('/api/missing/recent?days=60&limit=200');
+      if (data?.items) {
+        missingOrders.value = data.items;
+        missingStats.value = {
+          total_people: data.total_people,
+          total_orders: data.total_orders,
+        };
+      }
+    }
+
+    async function loadSenders() {
+      const m = currentMonth.value === 'all' ? '' : `?month=${currentMonth.value}`;
+      const data = await apiGet(`/api/senders${m}`);
+      if (data?.senders) senderBreakdown.value = data.senders;
+    }
+
+    function renderCharts() {
+      if (!stats.value) return;
+
+      // 月度趋势
+      if (monthChart.value) {
+        const months = Object.keys(stats.value.month_distribution || {}).reverse();
+        const counts = months.map(m => stats.value.month_distribution[m]);
+        if (monthChartInst) monthChartInst.destroy();
+        monthChartInst = new Chart(monthChart.value, {
+          type: 'bar',
+          data: {
+            labels: months,
+            datasets: [{
+              label: '订单数',
+              data: counts,
+              backgroundColor: 'rgba(59,130,246,.6)',
+              borderColor: '#3b82f6',
+              borderWidth: 1,
+              borderRadius: 4,
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,.05)' },
+                   ticks: { color: '#8b95a5' } },
+              x: { grid: { display: false }, ticks: { color: '#8b95a5', maxRotation: 45 } }
+            }
+          }
+        });
+      }
+
+      // 状态分布
+      if (stateChart.value) {
+        const labels = Object.keys(stats.value.state_distribution || {});
+        const data = Object.values(stats.value.state_distribution || {});
+        const colors = {
+          '待入库': 'rgba(245,158,11,.7)',
+          '国际运输': 'rgba(59,130,246,.7)',
+          '国内配送': 'rgba(139,92,246,.7)',
+          '签收': 'rgba(34,197,94,.7)',
+          '已撤销': 'rgba(239,68,68,.5)',
+          '已作废': 'rgba(239,68,68,.3)',
+        };
+        if (stateChartInst) stateChartInst.destroy();
+        stateChartInst = new Chart(stateChart.value, {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [{
+              data,
+              backgroundColor: labels.map(l => colors[l] || 'rgba(59,130,246,.5)'),
+              borderWidth: 0,
+            }]
+          },
+          options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'right', labels: { color: '#8b95a5', padding: 12, font: { size: 12 } } }
+            }
+          }
+        });
+      }
+    }
+
+    onMounted(() => {
+      checkAuth();
+      refresh();
+      loadRecentBatches();
+    });
+
+    return {
+      stats, clearance, orders, verifiedOrders, verifiedOrdersTotal, showVerified,
+      missingOrders, missingStats,
+      senderBreakdown, monthList, senderList, syncInfo,
+      loading, currentMonth, currentSender, tab,
+      // 可调缺资料天数
+      missingDays,
+      // 订单详情
+      detailOrder, openDetail,
+      // 登录
+      showLogin, loginPassword, loginError, loginLoading, doLogin,
+      monthChart, stateChart, idRate, cerRate, verifiedRateClass, filteredBatchOrders,
+      stateBadge, refresh, loadOrders, loadVerifiedOrders, loadMissing, loadSenders,
+      // 搜索+分页
+      searchQuery, currentPage, pageSize, totalOrders, totalPages,
+      searchOrders, prevPage, nextPage,
+      // 批量操作
+      selectedIds, allSelected, toggleSelect, toggleSelectAll, downloadSelectedCsv,
+      // CSV导出
+      downloadOrdersCsv, downloadMissingCsv, downloadBatchCsv,
+      // 批次
+      batchQuery, batchResult, batchLoading, batchError, batchFilter, recentBatches,
+      searchBatch, loadRecentBatches,
+      batchRefreshing, refreshBatchCert,
+      exportingJiangmen, exportingQuanzhou, downloadExport,
+      exportProgress, exportFormat,
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>

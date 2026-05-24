@@ -1,0 +1,16 @@
+services:
+  qgzlkb:
+    image: qgzlkb:v1
+    build: .
+    container_name: qgzlkb-v1
+    restart: unless-stopped
+    ports:
+      - "8895:8895"
+    environment:
+      - CC_DASHBOARD_PORT=8895
+      - CC_DATA_DIR=/data
+    volumes:
+      - qgzlkb_data:/data
+
+volumes:
+  qgzlkb_data:

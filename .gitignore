@@ -1,0 +1,27 @@
+# 清关资料看板 — .gitignore
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.egg-info/
+
+# Database (persistent data - use Docker volume)
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/.last_missing
+data/*.txt
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDEs
+.vscode/
+.idea/
+
+# Temp
+/tmp/
+*.log
