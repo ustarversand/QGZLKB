@@ -275,11 +275,22 @@ tr.selected td { background: rgba(59,130,246,.12); }
         <div class="value" style="color:var(--success)">{{ stats.verified_count?.toLocaleString() || 0 }}</div>
         <div class="sub positive">点击查看</div>
       </div>
-      <div class="stat-card" @click="tab='verified';loadVerifiedOrders(false)" style="cursor:pointer">
-        <div class="label">❌ 未认证身份证</div>
-        <div class="value" style="color:var(--danger)">{{ stats.truly_missing_count ?? stats.unverified_count }}</div>
-        <div class="sub negative" style="font-size:11px">(近60天活跃: {{ stats.truly_missing_count ?? 0 }}人 / 全部: {{ stats.unverified_count ?? 0 }}人)</div>
-        <div class="sub negative">点击查看</div>
+      <div class="stat-card" style="border-color:var(--danger);position:relative">
+        <div @click="tab='verified';loadVerifiedOrders(false)" style="cursor:pointer">
+          <div class="label">❌ 未认证身份证</div>
+          <div class="value" style="color:var(--danger)">{{ stats.truly_missing_count ?? stats.unverified_count }}</div>
+          <div class="sub negative" style="font-size:11px">(近60天活跃: {{ stats.truly_missing_count ?? 0 }}人 / 全部: {{ stats.unverified_count ?? 0 }}人)</div>
+          <div class="sub negative">点击查看详情</div>
+        </div>
+        <button @click.stop="refreshAllIdcard()" :disabled="batchVerifying"
+          style="margin-top:8px;width:100%;padding:6px 0;border:1px solid var(--danger);border-radius:6px;
+                 background:transparent;color:var(--danger);font-size:12px;cursor:pointer;
+                 transition:.15s"
+          @mouseenter="e=>e.target.style.background='rgba(239,68,68,.08)'"
+          @mouseleave="e=>e.target.style.background='transparent'">
+          <span v-if="batchVerifying">⏳ 同步中...</span>
+          <span v-else>🔄 更新（从CCS同步）{{ currentSender ? ' ['+currentSender+']' : '' }}</span>
+        </button>
       </div>
       <div class="stat-card">
         <div class="label">📎 已上传清关文件</div>
@@ -760,6 +771,7 @@ createApp({
     const recentBatches = ref([]);
     const missingOrders = ref([]);
     const batchRefreshing = ref(false);
+    const batchVerifying = ref(false);
     const exportingJiangmen = ref(false);
     const exportingQuanzhou = ref(false);
     const exportProgress = ref(null); // {current, total, msg}
@@ -1099,6 +1111,31 @@ createApp({
         alert(`刷新失败: ${e.message}`);
       } finally {
         batchRefreshing.value = false;
+      }
+    }
+
+    async function refreshAllIdcard() {
+      if (batchVerifying.value) return;
+      const filter = currentSender.value ? `寄件人: ${currentSender.value}` : '全部';
+      if (!confirm(`🔄 从CCS同步${filter}的未认证身份证？\\n将调用CCS API查询，每人约2-3秒。`)) return;
+
+      batchVerifying.value = true;
+      try {
+        const params = new URLSearchParams();
+        if (currentMonth.value && currentMonth.value !== 'all') params.set('month', currentMonth.value);
+        if (currentSender.value) params.set('sender', currentSender.value);
+        params.set('workers', '10');
+        const data = await apiPost(`/api/idcard/batch-verify?${params}`);
+        if (data?.success) {
+          alert(`✅ ${data.message}`);
+          await loadStats();
+        } else {
+          alert(`❌ 同步失败: ${data?.error || '未知错误'}`);
+        }
+      } catch(e) {
+        alert(`❌ 请求异常: ${e.message}`);
+      } finally {
+        batchVerifying.value = false;
       }
     }
 

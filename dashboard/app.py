@@ -176,6 +176,52 @@ def api_idcard_verify(name: str = Query(...), id_number: str = Query(...)):
             "reverse_url": result.get("reverse_url", "")}
 
 
+@app.post("/api/idcard/mark-verified")
+def api_idcard_mark_verified(name: str = Query(...), id_number: str = Query(...)):
+    """物流看板上传成功后调用：查CCS确认 + 更新本地缓存"""
+    from idcard_verify import check_ccs
+    from customs_db import upsert_verification
+    result = check_ccs(name, id_number)
+    if result.get("exists"):
+        upsert_verification([{
+            "id_card_number": id_number.strip().upper(),
+            "id_card_name": name,
+            "is_verified": True,
+            "front_url": result.get("front_url", ""),
+            "reverse_url": result.get("reverse_url", ""),
+            "source": "dashboard-upload",
+        }])
+        return {"ok": True, "verified": True, "msg": "已更新认证状态"}
+    return {"ok": True, "verified": False, "msg": "CCS尚未确认，可稍后刷新"}
+
+@app.post("/api/idcard/batch-verify")
+def api_idcard_batch_verify(
+    month: Optional[str] = Query(None),
+    sender: Optional[str] = Query(None),
+    workers: int = Query(10, le=20),
+):
+    """全量批量验证：从CCS同步所有未认证身份证到本地库"""
+    from idcard_verify import batch_verify
+    import time
+    t0 = time.time()
+    try:
+        result = batch_verify(month=month, sender=sender, workers=workers)
+        elapsed = round(time.time() - t0, 1)
+        return {
+            "success": True,
+            "total": result["total"],
+            "already_verified": result["already_verified"],
+            "new_verified": result["new_verified"],
+            "total_verified": result["total_verified"],
+            "unverified": result["unverified"],
+            "errors": result["errors"],
+            "elapsed_seconds": elapsed,
+            "message": f"验证完成: 新增 {result['new_verified']} 人认证, 剩余 {result['unverified']} 人未认证",
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
 @app.get("/api/idcard/stats")
 def api_idcard_stats(month: Optional[str] = Query(None),
                       sender: Optional[str] = Query(None)):
