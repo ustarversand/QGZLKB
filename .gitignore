@@ -25,3 +25,8 @@ Thumbs.db
 # Temp
 /tmp/
 *.log
+
+# 凭据
+.env
+.env.*
+!.env.example

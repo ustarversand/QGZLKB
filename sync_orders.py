@@ -25,6 +25,7 @@
   # 查看最近同步记录
   python3 sync_orders.py sync-log
 """
+from secrets import secret
 import json, os, sys, argparse, time
 from datetime import datetime, timezone, timedelta
 
@@ -41,17 +42,17 @@ from customs_db import init_db, upsert_orders, get_order_stats, get_latest_sync,
 PROFILES = {
     "caiwu": {
         "username": "Caiwu",
-        "password": "668899",
+        "password": secret("HEUTE_PASSWORD_CAIWU"),
         "label": "财务(admin)",
     },
     "ustar": {
         "username": "USTAR",
-        "password": "Hilden11031980!",
+        "password": secret("HEUTE_PASSWORD_USTAR"),
         "label": "USTAR主账号",
     },
     "mscj": {
         "username": "MSCJ",
-        "password": "Mt123456789!",
+        "password": secret("HEUTE_PASSWORD_MSCJ"),
         "label": "MSCJ账号",
     },
 }
